@@ -50,6 +50,8 @@ class Goal:
     category: str | None = None      # 归一化后的加涅分类
     module: str = ""                 # 所属模块
     evidence: str = ""               # 可观察证据（若有）
+    src_table: int = 0               # 来源表序号（docx_reader 的 Table.index）
+    src_row: int = 0                 # 来源表内行号（1 起，表头行不算）
 
 
 @dataclass
@@ -62,6 +64,8 @@ class Activity:
     feedback: str = ""               # 活动反馈环节描述（空 = 无反馈）
     tool_ids: list[str] = field(default_factory=list)   # 用了哪些工具
     scaffold: str = ""               # 支架与技术支持声明
+    src_table: int = 0
+    src_row: int = 0
 
 
 @dataclass
@@ -76,6 +80,8 @@ class Assessment:
     tool_ids: list[str] = field(default_factory=list)
     is_formative: bool = True
     is_summative: bool = False
+    src_table: int = 0
+    src_row: int = 0
 
 
 @dataclass
@@ -88,6 +94,8 @@ class Tool:
     used_in_content: bool = False    # 是否回灌到具体内容
     used_in_assessment: bool = False # 是否回灌到评价
     role_note: str = ""              # 角色说明（如"只作辅助证据，不替代师评"）
+    src_table: int = 0
+    src_row: int = 0
 
 
 @dataclass

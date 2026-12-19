@@ -147,7 +147,7 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
         list(doc.paragraphs)
         + [c for t in doc.tables for r in t.rows for c in r]
     )
-    tool_rows: list[tuple[str, str, str]] = []   # (模块, 工具名, 指导设计原文)
+    tool_rows: list[tuple[str, str, str, int, int]] = []   # (模块, 工具名, 指导设计原文, 表序, 行号)
 
     for t in doc.tables:
         kind = classify(t)
@@ -159,7 +159,7 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
             cat_col = _find_col(t.header, "目标类型", "类型")
             txt_col = _find_col(t.header, "具体目标")
             ev_col = _find_col(t.header, "证据")
-            for r in t.rows:
+            for ri, r in enumerate(t.rows, 1):
                 cat_raw = _cell(t, r, cat_col)
                 txt = _cell(t, r, txt_col)
                 if not txt:
@@ -170,6 +170,7 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
                     category=normalize_category(cat_raw) or "",
                     module=_module_of(cat_raw or txt),
                     evidence=_cell(t, r, ev_col),
+                    src_table=t.index, src_row=ri,
                 ))
 
         # ------------------------------------------------ 目标—评价映射表
@@ -196,7 +197,7 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
             act_col = _find_col(t.header, "学员在做什么")
             prod_col = _find_col(t.header, "产出物")
             how_col = _find_col(t.header, "具体做法")
-            for r in t.rows:
+            for ri, r in enumerate(t.rows, 1):
                 name = _cell(t, r, name_col)
                 if not name:
                     continue
@@ -207,12 +208,13 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
                     module=_module_of(t.caption) or _module_of(name),
                     goal_ids=[], feedback=fb,
                     tool_ids=[], scaffold=_cell(t, r, how_col)[:120],
+                    src_table=t.index, src_row=ri,
                 ))
 
         # ------------------------------------------------ 评价设计
         elif kind == "assessments":
             dim_col = _find_col(t.header, "维度", "评价维度", "模块", "测量视角")
-            for r in t.rows:
+            for ri, r in enumerate(t.rows, 1):
                 dim = _cell(t, r, dim_col)
                 if not dim:
                     continue
@@ -227,6 +229,7 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
                     module=_module_of(t.caption) or _module_of(dim),
                     goal_ids=[], evidence=evid,
                     subject="", tool_ids=[],
+                    src_table=t.index, src_row=ri,
                 ))
 
         # ------------------------------------------------ 评价主体分工
@@ -241,13 +244,13 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
         elif kind == "tools":
             mod = _module_of(t.caption)
             guide_col = _find_col(t.header, "学习指导设计")
-            for r in t.rows:
+            for ri, r in enumerate(t.rows, 1):
                 guide = _cell(t, r, guide_col)
                 for nm in _tool_names_from_row(r, t.header):
-                    tool_rows.append((mod, nm, guide))
+                    tool_rows.append((mod, nm, guide, t.index, ri))
 
     # ================= 工具落地 =================
-    for mod, nm, guide in tool_rows:
+    for mod, nm, guide, src_t, src_r in tool_rows:
         ti += 1
         tid = f"T{ti}"
         core = _core_token(nm)
@@ -265,6 +268,7 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
             used_in_content=used_content,
             used_in_assessment=used_assess,
             role_note="",
+            src_table=src_t, src_row=src_r,
         ))
 
     # ================= 评价主体回填 =================

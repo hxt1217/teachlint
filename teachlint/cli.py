@@ -145,5 +145,60 @@ def init_config(out_path):
     click.echo(f"配置模板 → {out_path}")
 
 
+@cli.command()
+@click.argument("document")
+@click.option("--out", "out_path", default="teachlint_report.html",
+              help="HTML 报告输出路径")
+@click.option("--provider", default=os.environ.get("LLM_PROVIDER", "deepseek"))
+@click.option("--model", default=None)
+@click.option("--base-url", default=None)
+@click.option("--api-key", default=None)
+@click.option("--no-suggest", is_flag=True, help="不生成修复建议")
+@click.option("--config", default=None, help="规则配置文件")
+def web_cmd(document, out_path, provider, model, base_url, api_key,
+            no_suggest, config):
+    """生成交互式网页报告：问题可点开、定位到原文表格。"""
+    from .docx_reader import read_docx
+    from .heuristic import extract_heuristic
+    from .web import build_payload, render_html
+
+    click.echo(f"[1/4] 读取文档 {document}")
+    doc = read_docx(document)
+    tables = [{"index": t.index, "caption": t.caption,
+               "header": t.header, "rows": t.rows} for t in doc.tables]
+    click.echo(f"      {len(doc.paragraphs)} 段 / {len(tables)} 张表")
+
+    click.echo("[2/4] 抽取设计结构…")
+    llm = _build_llm(provider, model, base_url, api_key, 0.1)
+    try:
+        spec = extract_design(doc.to_markdown(), llm)
+        click.echo("      （LLM 抽取路径）")
+    except Exception as e:      # noqa: BLE001
+        click.echo(f"      LLM 抽取不可用（{e}），改用规则化抽取")
+        spec = extract_heuristic(doc)
+    click.echo(f"      目标 {len(spec.goals)} / 活动 {len(spec.activities)} / "
+               f"评价 {len(spec.assessments)} / 工具 {len(spec.tools)}")
+
+    click.echo("[3/4] 运行确定性规则…")
+    rep = audit(spec, load_config(config))
+    click.echo(f"      得分 {rep.score}/100，发现 {len(rep.findings)} 项")
+
+    suggestions = {}
+    if not no_suggest and rep.findings:
+        click.echo("[4/4] 生成修复建议…")
+        try:
+            suggestions = generate_suggestions(rep.findings, llm)
+        except Exception as e:      # noqa: BLE001
+            click.echo(f"      建议生成失败（不影响审计结果）：{e}")
+    else:
+        click.echo("[4/4] 跳过修复建议")
+
+    payload = build_payload(spec, rep, suggestions, tables)
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write(render_html(payload))
+    click.echo(f"\n网页报告已写出 → {out_path}")
+    click.echo("双击用浏览器打开即可。")
+
+
 if __name__ == "__main__":
     cli()
