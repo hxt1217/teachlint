@@ -77,7 +77,7 @@ def _heading_level(p: ET.Element, text: str) -> str:
     style = p.find(f"{W}pPr/{W}pStyle")
     val = style.get(f"{W}val") if style is not None else ""
     if val and re.match(r"(?i)^heading\s*([1-9])$", val.strip()):
-        return "#" * int(re.match(r"^(?i)heading\s*([1-9])$", val.strip()).group(1))
+        return "#" * int(re.match(r"(?i)^heading\s*([1-9])$", val.strip()).group(1))
     if val and re.match(r"(?i)^[1-9]$", val.strip()):   # 少数模板用 "1".. "9"
         return "#" * int(val)
     if text.strip() and text.strip().startswith(("一、", "二、", "三、", "四、", "五、", "六、",
