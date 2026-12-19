@@ -19,7 +19,8 @@ $pairs = @(
     @{ md = "demo_report_original.md";              pdf = "02_教学设计一致性审计报告_原始精修稿.pdf" },
     @{ md = "demo_report_degraded.md";              pdf = "03_教学设计一致性审计报告_AI裸生成版.pdf" },
     @{ md = "demo_report_fixed.md";                 pdf = "04_教学设计一致性审计报告_修复后.pdf" },
-    @{ md = "demo_comparison.md";                   pdf = "05_before_after对照实验.pdf" }
+    @{ md = "demo_comparison.md";                   pdf = "05_before_after对照实验.pdf" },
+    @{ md = "06_teachlint系统设计文档.md";          pdf = "06_teachlint系统设计文档.pdf" }
 )
 
 $fail = 0

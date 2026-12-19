@@ -42,6 +42,7 @@ def main() -> None:
         ("demo_report_degraded.md", "03_教学设计一致性审计报告_AI裸生成版.docx", "教学设计一致性审计报告·AI裸生成版"),
         ("demo_report_fixed.md", "04_教学设计一致性审计报告_修复后.docx", "教学设计一致性审计报告·修复后"),
         ("demo_comparison.md", "05_before_after对照实验.docx", "教学设计一致性审计 before/after 对照实验"),
+        ("06_teachlint系统设计文档.md", "06_teachlint系统设计文档.docx", "teachlint 系统设计与原型说明"),
     ]:
         p = OUT / md_name
         if p.exists():

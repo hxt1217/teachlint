@@ -10,6 +10,7 @@ import os
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 
@@ -47,6 +48,7 @@ class LLMConfig:
     model: str | None = None
     base_url: str | None = None
     api_key: str | None = None
+    proxy: str | None = None
     temperature: float = 0.2
     max_tokens: int = 4096
     timeout: int = 120
@@ -60,9 +62,31 @@ class LLMConfig:
         model = self.model or os.environ.get("LLM_MODEL") or dotenv.get("LLM_MODEL") or model
         return base, model, key
 
+    def resolved_proxy(self) -> str:
+        """出网代理：LLM_PROXY > HTTPS_PROXY > HTTP_PROXY。
+
+        留空则直连。国内服务商直连常常超时，显式指定代理更稳。
+        """
+        dotenv = _load_dotenv()
+        return (self.proxy or os.environ.get("LLM_PROXY")
+                or os.environ.get("HTTPS_PROXY") or os.environ.get("HTTP_PROXY")
+                or dotenv.get("LLM_PROXY") or "")
+
 
 class LLMError(RuntimeError):
     pass
+
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"}
+
+
+def _is_local(base: str) -> bool:
+    """判断 base_url 是否指向本机（本地 mock / 本地推理服务）。"""
+    try:
+        host = urlparse(base).hostname or ""
+    except ValueError:
+        return False
+    return host.lower() in _LOCAL_HOSTS
 
 
 class LLM:
@@ -94,11 +118,16 @@ class LLM:
 
         url = f"{base.rstrip('/')}/chat/completions"
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        proxy = self.cfg.resolved_proxy()
+        net_kw: dict[str, Any] = {}
+        # 本地端点（自建 mock、本地推理）不过代理
+        if proxy and not _is_local(base):
+            net_kw["proxies"] = {"http": proxy, "https": proxy}
         last: Exception | None = None
         for attempt in range(self.cfg.retries + 1):
             try:
                 r = requests.post(url, headers=headers, json=payload,
-                                  timeout=self.cfg.timeout)
+                                  timeout=self.cfg.timeout, **net_kw)
                 if r.status_code != 200:
                     last = LLMError(f"HTTP {r.status_code}: {r.text[:300]}")
                     if r.status_code in (400, 401, 403):

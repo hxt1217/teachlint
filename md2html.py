@@ -16,11 +16,25 @@ def md_to_html(md: str, title: str = "") -> str:
     lines = md.split("\n")
     out: list[str] = []
     i = 0
+    list_kind: str | None = None      # 'ul' | 'ol'
+    list_buf: list[str] = []
+
+    def flush_list() -> None:
+        """把攒下的列表项包进 <ul>/<ol>，否则浏览器不给编号和项目符号。"""
+        nonlocal list_kind, list_buf
+        if list_buf:
+            out.append(f"<{list_kind}>" + "".join(list_buf) + f"</{list_kind}>")
+        list_buf = []
+        list_kind = None
+
     while i < len(lines):
         s = lines[i].strip()
         if not s:
             i += 1
             continue
+        # 不是列表项就先收尾上一个列表
+        if not re.match(r"^([-*]|\d+\.)\s+", s):
+            flush_list()
         if s.startswith("```"):
             i += 1
             buf = []
@@ -69,12 +83,18 @@ def md_to_html(md: str, title: str = "") -> str:
             continue
         m = re.match(r"^[-*]\s+(.*)$", s)
         if m:
-            out.append(f"<li>{_inline(m.group(1))}</li>")
+            if list_kind != "ul":
+                flush_list()
+                list_kind = "ul"
+            list_buf.append(f"<li>{_inline(m.group(1))}</li>")
             i += 1
             continue
         m = re.match(r"^(\d+)\.\s+(.*)$", s)
         if m:
-            out.append(f"<li>{_inline(m.group(2))}</li>")
+            if list_kind != "ol":
+                flush_list()
+                list_kind = "ol"
+            list_buf.append(f"<li>{_inline(m.group(2))}</li>")
             i += 1
             continue
         buf = [s]
@@ -84,6 +104,8 @@ def md_to_html(md: str, title: str = "") -> str:
             buf.append(lines[i].strip())
             i += 1
         out.append(f"<p>{_inline(' '.join(buf))}</p>")
+
+    flush_list()
 
     css = """
     @page { size: A4; margin: 20mm 18mm; }
@@ -107,6 +129,7 @@ def md_to_html(md: str, title: str = "") -> str:
     blockquote p { text-indent:0; margin:3px 0; }
     blockquote p.sp { margin:9px 0; }
     hr { border:0; border-top:1px solid #ccc; margin:16px 0; }
+    ul, ol { margin:6px 0; padding-left:2.4em; }
     li { margin:3px 0; }
     """
     return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'

@@ -58,8 +58,9 @@ Wrong goal references and missing feedback sections in the source document must 
 carried through faithfully — otherwise the rule engine can never detect a problem,
 and the audit would be worthless.
 
-## The seven rules
+The full system design (requirements, architecture, data structures, rule design, experiments, limitations) is in [DESIGN.md](DESIGN.md).
 
+## The seven rules
 | Rule | Name | Checks |
 |---|---|---|
 | R1 | Goal–assessment alignment | Every specific objective has assessment coverage; no assessment points at a non-existent objective |
