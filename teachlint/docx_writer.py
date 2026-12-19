@@ -66,32 +66,34 @@ def _esc(s: str) -> str:
             .replace('"', "&quot;"))
 
 
-def _runs(text: str, base_bold: bool = False) -> str:
-    """把 **加粗** 与 `行内代码` 拆成 run。"""
+def _runs(text: str, base_bold: bool = False, extra_rpr: str = "") -> str:
+    """把 **加粗** 与 `行内代码` 拆成 run。extra_rpr 用于继承字号等属性。"""
     out = []
     token = re.compile(r"(\*\*.+?\*\*|`[^`]+`)", re.S)
     pos = 0
     for m in token.finditer(text):
         if m.start() > pos:
-            out.append(_run(text[pos:m.start()], bold=base_bold))
+            out.append(_run(text[pos:m.start()], bold=base_bold, extra_rpr=extra_rpr))
         t = m.group(0)
         if t.startswith("**"):
-            out.append(_run(t[2:-2], bold=True))
+            out.append(_run(t[2:-2], bold=True, extra_rpr=extra_rpr))
         else:
-            out.append(f'<w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" '
+            out.append(f'<w:r><w:rPr>{extra_rpr}'
+                       f'<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" '
                        f'w:eastAsia="宋体"/><w:sz w:val="20"/><w:color w:val="7A2E2E"/></w:rPr>'
                        f'<w:t xml:space="preserve">{_esc(t[1:-1])}</w:t></w:r>')
         pos = m.end()
     if pos < len(text):
-        out.append(_run(text[pos:], bold=base_bold))
+        out.append(_run(text[pos:], bold=base_bold, extra_rpr=extra_rpr))
     return "".join(out) or '<w:r><w:t xml:space="preserve"></w:t></w:r>'
 
 
-def _run(t: str, bold: bool = False) -> str:
+def _run(t: str, bold: bool = False, extra_rpr: str = "") -> str:
     if not t:
         return ""
-    return (f'<w:r>{"<w:rPr><w:b/></w:rPr>" if bold else ""}'
-            f'<w:t xml:space="preserve">{_esc(t)}</w:t></w:r>')
+    rpr = extra_rpr + ("<w:b/>" if bold else "")
+    rpr = f"<w:rPr>{rpr}</w:rPr>" if rpr else ""
+    return f'<w:r>{rpr}<w:t xml:space="preserve">{_esc(t)}</w:t></w:r>'
 
 
 @dataclass
@@ -181,9 +183,8 @@ class Doc:
                     paras.append(
                         '<w:p><w:pPr><w:spacing w:after="0" w:line="300" '
                         'w:lineRule="auto"/></w:pPr>'
-                        f'<w:r><w:rPr><w:sz w:val="{font_sz}"/>'
-                        f'{"<w:b/>" if head else ""}</w:rPr>'
-                        f'<w:t xml:space="preserve">{_esc(line)}</w:t></w:r></w:p>')
+                        f'{_runs(line, base_bold=head, extra_rpr=f"<w:sz w:val=\'{font_sz}\'/>")}'
+                        '</w:p>')
                 xml.append(
                     f'<w:tc><w:tcPr><w:tcW w:w="{widths[ci]}" w:type="dxa"/>{shd}'
                     f'<w:vAlign w:val="center"/></w:tcPr>{"".join(paras)}</w:tc>')
@@ -296,10 +297,11 @@ def md_to_doc(md: str, doc: Doc | None = None) -> Doc:
             i += 1
             continue
 
-        # 引用
-        if s.startswith("> "):
-            d.quote(s[2:].strip())
-            i += 1
+        # 引用（连续的 > 行合成一块；单独的 > 是块内空行，不是字面 ">"）
+        if s.startswith(">"):
+            while i < len(lines) and lines[i].strip().startswith(">"):
+                d.quote(lines[i].strip()[1:].strip())
+                i += 1
             continue
 
         # 列表

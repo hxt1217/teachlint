@@ -6,7 +6,9 @@
 
 降级是程序化、可复现的，不依赖 LLM 随机性，保证每次演示数据一致。
 """
+import argparse
 import io
+import os
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -19,7 +21,9 @@ from teachlint.model import DesignSpec
 from teachlint.report import to_markdown, to_text
 from teachlint.rules import audit
 
-DOC = r"C:\Users\13204\Desktop\张文梅\慕课教学设计能力培训课程设计方案（优化版·学习评价设计修订）.docx"
+# 样本文档路径：命令行 --doc > 环境变量 TEACHLINT_SAMPLE_DOC > 下面的默认值
+DEFAULT_DOC = (r"C:\Users\13204\Desktop\张文梅"
+               r"\慕课教学设计能力培训课程设计方案（优化版·学习评价设计修订）.docx")
 OUT = Path(__file__).parent / "out"
 OUT.mkdir(exist_ok=True)
 
@@ -127,7 +131,17 @@ def repair(spec: DesignSpec, before) -> DesignSpec:
 
 # ------------------------------------------------------------------ 主流程
 def main() -> None:
-    doc = read_docx(DOC)
+    ap = argparse.ArgumentParser(description="teachlint before/after 对照实验")
+    ap.add_argument("--doc", default=None,
+                    help="样本文档 .docx 路径（默认取环境变量 TEACHLINT_SAMPLE_DOC）")
+    args = ap.parse_args()
+    doc_path = Path(args.doc or os.environ.get("TEACHLINT_SAMPLE_DOC") or DEFAULT_DOC)
+    if not doc_path.exists():
+        print(f"找不到样本文档：{doc_path}")
+        print("请用 --doc <路径> 或环境变量 TEACHLINT_SAMPLE_DOC 指定一份 .docx 教学设计文档。")
+        sys.exit(1)
+
+    doc = read_docx(str(doc_path))
     base = extract_heuristic(doc)
 
     rep_base = audit(base)

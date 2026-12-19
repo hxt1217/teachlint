@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: >-
+  如果你使用 teachlint 开展教学设计质量评估或教学研究，请引用以下信息。
+  工具本身不依赖任何大模型即可运行：判定层是确定性规则引擎，
+  LLM 仅用于可选的结构抽取与修复建议文本生成。
+title: "teachlint：面向 AI 生成教学设计的确定性一致性审计器"
+abstract: >-
+  teachlint 是一个开源的教学设计一致性审计工具。它把「目标—活动—评价—工具」
+  之间的一致性要求写成 7 条可执行规则（目标—评价对齐、加涅五类目标覆盖、
+  活动—目标对齐、活动—反馈对齐、工具—内容回灌、评价主体回灌、活动—支架落地），
+  对由大模型生成的教学设计文档做自动体检，输出可复现的得分、定位到条目的问题清单
+  与修复建议。判定层不调用任何模型，同一份设计永远得到同一份报告。
+authors:
+  - family-names: "何"
+    given-names: "昔彤"
+    alias: "Hext Tong"
+    affiliation: "华南师范大学"
+    country: "CN"
+version: 0.1.0
+date-released: "2026-12-19"
+license: MIT
+keywords:
+  - instructional design
+  - large language models
+  - design consistency
+  - formative assessment
+  - AI in education
+  - reproducibility

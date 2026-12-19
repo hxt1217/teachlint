@@ -100,7 +100,7 @@ Only two dependencies: `requests` and `click`. `.docx` parsing is implemented on
 On a **heavily hand-revised** teacher-training course design (20 tables):
 
 ```
-Score 100.0/100   goals 5 / activities 18 / assessments 21 / tools 7
+Score 88.9/100   goals 5 / activities 18 / assessments 21 / tools 7
 OK R1 Goal–assessment alignment    coverage 100.0%   issues 0
 OK R2 Gagné category coverage      coverage 100.0%   issues 0
 OK R3 Activity–goal alignment      coverage 100.0%   issues 0
@@ -118,6 +118,24 @@ OK R7 Activity–scaffold grounding  coverage 100.0%   issues 0
 The document is already clean, yet five tools still sit in the resource list without
 entering the assessment design — exactly the kind of gap human review misses and
 a machine check does not.
+
+### Reproducing this comparison
+
+The degradation is **programmatic**: every change is hard-coded in the script,
+so the three scores come out identical on every run — no LLM randomness involved.
+
+```bash
+# point it at any instructional design document
+python demo_experiment.py --doc your_design.docx
+
+# or use the environment variable
+set TEACHLINT_SAMPLE_DOC=your_design.docx
+python demo_experiment.py
+```
+
+Results land in `out/`: `demo_report_original.md` (hand-revised original),
+`demo_report_degraded.md` (the bare-AI shape), `demo_report_fixed.md` (after
+applying the audit's repair advice), and `demo_comparison.md` (the side-by-side summary).
 
 ## Relation to related work
 

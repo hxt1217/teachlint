@@ -20,7 +20,6 @@ from teachlint.docx_writer import Doc, md_to_doc
 ROOT = Path(__file__).parent
 OUT = ROOT / "out"
 OUT.mkdir(exist_ok=True)
-SRC = Path(r"C:\Users\13204\Desktop\张文梅\慕课教学设计能力培训课程设计方案（优化版·学习评价设计修订）.docx")
 AUTHOR = "何昔彤"
 
 
