@@ -24,8 +24,13 @@ function Push-Repo($path, $url, $branch, $label) {
     if (-not $url) { Write-Output "跳过 $label（未提供地址）"; return }
     Push-Location $path
     Write-Output "=== $label ==="
-    git remote remove origin 2>$null
-    git remote add origin $url
+    # 幂等设 remote：有 origin 就改地址，没有就加
+    $existing = @(git remote 2>$null)
+    if ($existing -contains "origin") {
+        git remote set-url origin $url
+    } else {
+        git remote add origin $url
+    }
     git branch -M $branch 2>$null
     git push -u origin $branch 2>&1 | Select-Object -Last 6
     if ($LASTEXITCODE -ne 0) {

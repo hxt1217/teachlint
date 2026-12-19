@@ -6,3 +6,4 @@ out/
 *.egg-info/
 dist/
 build/
+_check_push.py

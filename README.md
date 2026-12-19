@@ -1,58 +1,52 @@
-# teachlint · 教学设计一致性审计器
+# teachlint · 给多智能体教学设计流水线加一道确定性闸门
 
-> 给 AI 生成的教学设计做质检的那一层。
-> 判定是确定性的，LLM 只负责抽取与写修复建议 —— 所以同一份设计，永远得到同一份报告。
+> 生成器负责产出，它负责判定产出是否自洽——而且判定不依赖任何模型。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+**teachlint** 是一个面向真实教学场景的教学设计质量检验工具，现在以**插件形态**运行在开源项目 [Instructional Agents](https://github.com/DaRL-GenAI/instructional_agents)（MIT，EACL 2026）的 ADDIE 多智能体课程生成流水线之后。
+
+完整的系统设计见 **[DESIGN.md](DESIGN.md)**。
+
 ---
 
-## 为什么做这个
+## 它解决的问题
 
-现在有 30+ 个开源项目能用 LLM 生成教学设计（[Instructional Agents](https://github.com/DaRL-GenAI/instructional_agents) 497★、
-[OpenMAIC](https://github.com/THU-MAIC/OpenMAIC) 47.5k★、[DeepTutor](https://github.com/HKUDS/DeepTutor) 67.7k★ 等）。
-它们把「大纲、课件、练习、评价材料」都生成了。
+现在让大模型生成一份教学设计方案不是难事。真正跑起来的生成系统几乎都是**多阶段、多智能体接力**：目标设计、资源评估、大纲设计、评价规划，各由一个 AI 角色写，前一个角色的产出作为后一个角色的输入。
 
-但几乎**没有工具会告诉你：这份设计哪里对不上。**
-
-典型的失配长这样：
-
-| 现象 | 后果 |
-|---|---|
-| 目标写了三条，评价只覆盖了两条 | 第三条目标无人检验，学习结果不可评 |
-| 加涅五类里「认知策略」类没有评价方式 | 教学偏向记忆，思维训练落空 |
-| 教学活动没有反馈环节 | 活动不构成可验证的学习经历 |
-| 智能化工具只登记在资源清单里 | 「资源与内容两张皮」，工具没有真正落地 |
-| 没写清工具与师评、互评的分工 | AI 反馈被当成结论，评价主体权责不清 |
-
-teachlint 把这些变成**可执行检查项**，输出定位到具体条目的问题清单与修复建议。
-
-## 它怎么工作
+这种架构有一个内生的失效模式：**阶段之间会留下断链，而且流水线不会报错。**
 
 ```
-教学设计文档 (.docx / .md / .txt)
-        │
-        ├─ 抽取层 ────────────────────────────────────────┐
-        │   LLM 路径：llm.chat_json()  通用文档          │  产出
-        │   规则路径：heuristic.extract_heuristic() 零依赖 │  DesignSpec
-        │                                                │  （目标/活动/评价/工具）
-        ▼                                                │
-   ┌──────────────┐                                     │
-   │  规则引擎     │  rules.py —— 纯确定性，零模型调用      │
-   │  7 条一致性规则 │  可复现 · 可单元测试 · 可配置权重      │
-   └──────┬───────┘                                     │
-          │                                             │
-          ▼                                             │
-   审计报告（得分 + 问题清单 + 规则覆盖率）◄──────────────┘
-          │
-          └─ 修复建议层：LLM 针对每条确定性问题给出具体动作
+教学目标定义 → 资源与约束评估 → 学习者分析
+            → 教学大纲设计 → 评价与考核规划 → 期末考核设计
 ```
 
-**关键设计**：抽取器只做「搬运」，不做「修复」。
-文档里写错的目标引用、漏写的反馈环节，都必须被如实抽出来 ——
-否则规则引擎永远查不出问题，审计也就失去了意义。
+- 目标角色定了 5 条学习目标，评价角色只覆盖了 4 条——第 5 条无人检验；
+- 资源角色列了 5 项工具，教学角色用了、评价角色一个都没用；
+- 活动角色设计了 10 个活动，其中 8 个没有写反馈环节；
+- 评价角色写了"引用 LO9"，但目标角色只到 LO5。
 
-完整的系统设计（需求、架构、数据结构、规则设计、实验与局限）见 [DESIGN.md](DESIGN.md)。
+产出物拿在手里是完整的：六份文档齐全，章节齐整，量规漂亮。**但"看起来没问题"和"真的没问题"是两件事。**
+
+teachlint 把这些变成**可执行检查项**，输出定位到具体条目、且能回跳到原文的问题清单。
+
+---
+
+## 核心设计：判定归规则，表达归模型
+
+| 层 | 做什么 | 用什么 |
+|---|---|---|
+| 抽取层 | 把文档/Markdown 读成结构化条目（目标/活动/评价/工具） | LLM 或零依赖规则化路径 |
+| **判定层** | **7 条一致性规则逐条检查，出得分与问题清单** | **纯代码，零模型调用** |
+| 建议层 | 给确定性问题写具体修复动作 | LLM（可选） |
+
+判定层不调模型，所以**同一份设计永远得到同一份报告**——这在教学评估场景是硬要求。
+
+这个"判定与表达解耦"的架构不是新发明：ES-LLMs（AIED 2026）论文原话是 *"decoupling deterministic pedagogical decision-making from natural language generation"*，AI-PAL（Appl. Sci. 2026）同一范式。**它们都做学生侧，教学设计侧此前没有实现**（GitHub 全网检索命中 1，且无关）。
+
+规则的**内容**取自经典教学设计理论（加涅五类、建构性对齐、形成性评价、支架理论）——那是地基，不是创新点。创新点在架构分工、落点位置与落地形态。
+
+---
 
 ## 七条规则
 
@@ -62,97 +56,125 @@ teachlint 把这些变成**可执行检查项**，输出定位到具体条目的
 | R2 | 加涅五类目标覆盖 | 言语信息／智慧技能／认知策略／动作技能／态度，各类是否都有目标且有评价 |
 | R3 | 活动—目标对齐 | 每个目标是否被至少一个教学活动承载 |
 | R4 | 活动—反馈对齐 | 每个活动是否有反馈环节 |
-| R5 | 工具—内容回灌 | 工具是否回灌到具体内容与评价，而非只挂资源清单 |
+| R5 | 工具—内容回灌 | 工具是否回灌到具体内容**与评价**，而非只挂资源清单 |
 | R6 | 评价主体回灌 | 是否写明工具只作辅助证据、不替代师评与互评 |
 | R7 | 活动—支架落地 | 声明了支架技术支持的活动是否有落地载体 |
 
-规则权重与启停写在 `rules_config.json`，社区可提案修改。
+规则权重与启停写在 `rules_config.json`，社区可提案修改（`teachlint init-config` 生成模板）。
+
+---
+
+## 界面：问题能回跳到原文
+
+报告是**单文件 HTML**，双击浏览器打开即可，不装任何东西。
+
+左栏是规则体检表与问题清单；**点开任一问题，右栏自动跳到原文的对应位置并高亮那一行**，同时给出涉及条目、判定依据与修复建议。跨表类问题（如 R5）会额外列出相关表，让人直接看到工具列确实是空的。
+
+报告也可以整段嵌进宿主应用的界面——这是它作为插件形态运行的一部分。
+
+---
 
 ## 快速开始
 
 ```bash
 pip install -e .
 
-# 复制配置并填入 API Key
-cp .env.example .env
-
-# 审计一份教学设计文档
-teachlint audit 教学设计方案.docx --provider deepseek --out 报告.md
-
-# 只抽取结构（之后可离线审计）
-teachlint extract 教学设计方案.docx -o spec.json
-
-# 对已有 spec 审计，不需要 API Key
+# 只用零依赖路径（不需要 API Key）
 teachlint check spec.json
+teachlint web 教学设计方案.docx --out 报告.html
 
-# 查看全部规则
-teachlint rules
+# 需要模型抽取与修复建议时
+cp .env.example .env        # 填入 API Key
+teachlint extract 教学设计方案.docx -o spec.json
+teachlint audit 教学设计方案.docx --out 报告.md
+
+teachlint rules              # 看规则
+teachlint init-config       # 生成规则配置模板
 ```
 
-零依赖声明：`requests` + `click` 两个依赖，docx 解析用标准库 `zipfile` + `xml` 自己实现，不需要 `python-docx`。
+零依赖声明：`requests` + `click` 两个依赖，docx 解析与生成用标准库 `zipfile` + `xml` 自己实现，不需要 `python-docx`。
 
-## 真实样例
+---
 
-以一份**经过人工多轮精修**的师范生培训课程设计方案（含 20 张表）为例：
+## 作为插件运行在 Instructional Agents 上
+
+```bash
+git clone https://github.com/hxt1217/instructional_agents.git
+cd instructional_agents
+pip install -r requirements.txt
+pip install -e ../teachlint        # 本工具
+
+python api_server.py               # 后端 :8000
+python -m http.server 8080         # 前端 :8080
+```
+
+浏览器打开 http://localhost:8080，在页面顶部填 API Key（只存浏览器本地），点生成。**生成任务结束后，页面下方会自动出现「设计质检（teachlint）」面板**，内嵌交互式审计报告。
+
+改动范围：14 个文件、+663 行、**上游核心代码 0 行删除**。
+
+| 位置 | 改动 |
+|---|---|
+| `src/teachlint_gate.py` | 读 `exp/<name>/` 下的 6 份 ADDIE 产出，抽取、审计、出报告 |
+| `api_server.py` | 新增 `POST /api/course/audit/{task_id}`（JSON）与 `GET` 同路径（HTML） |
+| `frontend/app.js` | 新增 `loadAudit()`，生成完成后自动拉取质检结果 |
+| `frontend/index.html` | 新增「设计质检（teachlint）」面板 |
+| `tests/fixtures/demo_addie/` | ADDIE 产出格式的测试夹具（含刻意埋的跨阶段断链） |
+
+---
+
+## 实测结果
+
+**真实教学设计文档**（师范生培训课程设计方案，20 张表，人工多轮精修）：
 
 ```
 得分 88.9/100   目标 5 / 活动 18 / 评价 21 / 工具 7
-OK R1 目标—评价对齐      覆盖 100.0%  问题 0
-OK R2 加涅五类目标覆盖   覆盖 100.0%  问题 0
-OK R3 活动—目标对齐      覆盖 100.0%  问题 0
-OK R4 活动—反馈对齐      覆盖 100.0%  问题 0
-!! R5 工具—内容回灌      覆盖 100.0%  问题 5
+OK R1 目标—评价对齐      覆盖 100.0%   问题 0
+OK R2 加涅五类目标覆盖   覆盖 100.0%   问题 0
+OK R3 活动—目标对齐      覆盖 100.0%   问题 0
+OK R4 活动—反馈对齐      覆盖 100.0%   问题 0
+!! R5 工具—内容回灌      覆盖  28.6%   问题 5
      [中等] 工具「T2」未回灌到评价设计
      [中等] 工具「T3」未回灌到评价设计
      [中等] 工具「T5」未回灌到评价设计
      [中等] 工具「T6」未回灌到评价设计
      [中等] 工具「T7」未回灌到评价设计
-OK R6 评价主体回灌      覆盖 100.0%  问题 0
-OK R7 活动—支架落地      覆盖 100.0%  问题 0
+OK R6 评价主体回灌      覆盖 100.0%   问题 0
+OK R7 活动—支架落地      覆盖 100.0%   问题 0
 ```
 
-这份文档本身已经修得很干净，但仍有 5 个工具只登记在资源清单里、没有进入评价设计 ——
-**这正是人工评审容易漏、机器检查不会漏的地方。**
+这份文档人工评审没有提出这 5 点——工具出现在教学内容里，人眼会认为"用上了"，但没人会再去逐个核对它有没有进入评价设计。**漏项比错项更难被发现。**
 
-### 复现这份对照实验
+**ADDIE 流水线产出**：得分 39.0/100，查出 28 项跨阶段断链（目标无评价覆盖、评价引用不存在的 LO9、5 项工具全未进评价、8 个活动缺反馈、6 条评价无主体）。**这些都不会让流水线报错。**
 
-对照实验是**程序化**的：降级动作写死在脚本里，不依赖 LLM 的随机性，所以每次运行得到的三个分数完全一致。
+**三状态对照**（程序化降级，可复现）：原始精修稿 88.9 → AI 裸生成 61.0 → 按建议修复后 100.0。
 
-```bash
-# 指到任意一份教学设计文档
-python demo_experiment.py --doc 你的教学设计方案.docx
+---
 
-# 或用环境变量
-set TEACHLINT_SAMPLE_DOC=你的教学设计方案.docx
-python demo_experiment.py
-```
-
-结果写到 `out/`：`demo_report_original.md`（原始精修稿）、`demo_report_degraded.md`（AI 裸生成形态）、
-`demo_report_fixed.md`（按建议修复后）、`demo_comparison.md`（三状态对照汇总）。
-
-## 与相关工作的区别
+## 与相关工作的关系
 
 | 工作 | 做什么 | 与 teachlint 的关系 |
 |---|---|---|
-| [Instructional Agents](https://github.com/DaRL-GenAI/instructional_agents)（EACL'26） | 用 ADDIE 多智能体自动生成课程材料 | **互补**：teachlint 审它生成的东西 |
-| [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC)（JCST'26） | 多智能体互动课堂生成 | **互补**：学生侧课堂，teachlint 管教师侧设计质量 |
-| [DeepTutor](https://github.com/HKUDS/DeepTutor) | 个性化学习助手（三层记忆） | **互补**：学生侧学习，teachlint 管设计侧一致性 |
-| [AI-PAL](https://www.mdpi.com/2076-3417/16/23/11954)（Appl. Sci. 2026） | BKT 掌握度驱动自适应学习 | 同源理念（确定性决策层 + LLM 只做表达），**但面向学生侧辅导** |
-| [ES-LLMs](https://github.com/nizamkadirteach/aied2026-es-llms)（AIED 2026） | 确定性编排器 + BKT + LLM 渲染器 | 同源理念，**同为教学设计侧尚无实现**；teachlint 把「决策归规则」用在设计一致性上 |
+| [Instructional Agents](https://github.com/DaRL-GenAI/instructional_agents)（EACL'26, MIT） | ADDIE 多智能体生成课程材料 | **宿主**：teachlint 作为质检关卡接在它后面 |
+| [ES-LLMs](https://github.com/nizamkadirteach/aied2026-es-llms)（AIED'26, MIT） | 确定性编排器 + BKT + LLM 渲染器 | **架构同源**（决策归规则、表达归模型）；其评测协议被本项目借用 |
+| [AI-PAL](https://www.mdpi.com/2076-3417/16/23/11954)（Appl. Sci. 2026） | 掌握度驱动的自适应学习 | 同源范式，**面向学生侧** |
+| [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC)（MIT） | 多智能体互动课堂 | **互补**：学生侧课堂，teachlint 管教师侧设计质量 |
+| [DeepTutor](https://github.com/HKUDS/DeepTutor)（Apache-2.0） | 个性化学习助手（三层记忆） | **互补**：学生侧学习，teachlint 管设计侧一致性 |
 
 **一句话定位**：
 
-> teachlint 是教学设计流水线上的**质检环节**。
-> 生成器负责产出，它负责判定产出是否自洽 —— 并且它的判定不依赖任何模型。
+> teachlint 是多智能体教学设计流水线上的一道确定性质检关卡。
+> 生成器负责产出，它负责判定产出是否自洽——而且它的判定不依赖任何模型。
+
+---
 
 ## 路线图
 
-- [x] v0.1 确定性规则引擎（7 条规则）
-- [x] v0.1 双抽取路径（LLM 通用 / 规则化零依赖）
-- [ ] v0.2 规则集配置文件化 + 社区提案流程
-- [ ] v0.3 评测集：跨多个生成器的 before/after 对照实验
-- [ ] v0.4 自动修复闭环：问题 → 修复建议 → 回灌重生成 → 复审
-- [ ] v0.5 接入 Instructional Agents 等生成器作为下游检查器
+- [x] v0.1 确定性规则引擎（7 条规则）、docx 双抽取路径、交互式网页报告
+- [x] v0.2 Markdown 抽取路径（面向 ADDIE 产出）、作为质检关卡融合进 EACL'26 上游项目
+- [ ] v0.3 工具名归一化、抽取精度评测集
+- [ ] v0.4 规则集提案流程与社区治理
+- [ ] v0.5 自动修复闭环：问题 → 建议 → 回灌重生成 → 复审
+- [ ] v0.6 人机对照实验与评测集发布
 
 ## 引用
 
@@ -160,4 +182,4 @@ python demo_experiment.py
 
 ## License
 
-MIT
+MIT。上游 Instructional Agents 亦为 MIT，本项目以插件形式提供，不修改上游核心代码。
