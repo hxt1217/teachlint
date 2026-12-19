@@ -21,12 +21,20 @@ GAGNE_CATEGORIES = [
 ]
 
 # 各分类的别名，供抽取环节做归一化
+# 英文动词来自 Bloom 认知层次分类表：ADDIE 流水线产出的英文目标通常不标注加涅类别，
+# 只能用起始动词推断认知层级（Explain→言语信息，Implement→智慧技能，Analyse→认知策略……）
 CATEGORY_ALIASES = {
-    "言语信息": ["言语信息", "陈述性知识", "事实性知识", "概念性知识", "verbal information", "陈述性"],
-    "智慧技能": ["智慧技能", "程序性知识", "智力技能", "概念与程序", "intellectual skills", "程序性"],
-    "认知策略": ["认知策略", "策略性知识", "元认知", "认知过程", "cognitive strategies", "策略性"],
-    "动作技能": ["动作技能", "程序性操作", "动作表现", "psychomotor skills", "动作表现技能"],
-    "态度": ["态度", "情感态度", "价值观", "affect", "attitudes", "态度价值"],
+    "言语信息": ["言语信息", "陈述性知识", "事实性知识", "概念性知识", "verbal information", "陈述性",
+                  "explain", "describe", "define", "state", "recall", "summarize", "summarise"],
+    "智慧技能": ["智慧技能", "程序性知识", "智力技能", "概念与程序", "intellectual skills", "程序性",
+                 "implement", "apply", "calculate", "construct", "solve", "program"],
+    "认知策略": ["认知策略", "策略性知识", "元认知", "认知过程", "cognitive strategies", "策略性",
+                 "analyse", "analyze", "compare", "evaluate", "justify", "critique",
+                 "design", "diagnose", "interpret"],
+    "动作技能": ["动作技能", "程序性操作", "动作表现", "psychomotor skills", "动作表现技能",
+                 "perform", "operate", "execute"],
+    "态度": ["态度", "情感态度", "价值观", "affect", "attitudes", "态度价值",
+             "appreciate", "advocate", "commit"],
 }
 
 
