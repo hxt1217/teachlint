@@ -250,3 +250,14 @@ ol.steps{background:var(--card);border:1px solid var(--line);border-radius:9px;p
   border-radius:8px;font-size:13.5px;z-index:99;max-width:460px;box-shadow:0 6px 22px rgba(0,0,0,.18)}
 .toast.bad{background:var(--sev-high)}
 .toast.good{background:var(--ok)}
+
+/* 窄屏（右侧面板、笔记本小窗）：批注栏从固定侧栏退回到工作台内的第三块，
+   排在左栏与原文下方 —— 否则三栏在 900px 里会被挤到没法用 */
+@media (max-width:1279px){
+  main{padding-right:22px}
+  .workbench{flex-wrap:wrap}
+  .wb-left{width:248px;flex:0 0 248px}
+  .wb-mid{flex:1 1 340px;min-width:300px}
+  .wb-right{position:static;width:100%;flex:0 0 100%;margin-top:2px;
+    border:1px solid var(--line);border-radius:10px;max-height:none}
+}
