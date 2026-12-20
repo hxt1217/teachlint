@@ -51,6 +51,32 @@ def normalize_category(raw: str | None) -> str | None:
 
 
 @dataclass
+class RubricDimension:
+    """量规的一个维度（用于任务卡自评与学员产出初评）"""
+    name: str = ""
+    description: str = ""
+    keywords: list[str] = field(default_factory=list)   # 产出里命中即视为覆盖该维度
+    weight: float = 1.0
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "RubricDimension":
+        return RubricDimension(
+            name=d.get("name", ""),
+            description=d.get("description", ""),
+            keywords=[str(k) for k in (d.get("keywords") or [])],
+            weight=float(d.get("weight", 1.0) or 1.0),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "keywords": list(self.keywords),
+            "weight": self.weight,
+        }
+
+
+@dataclass
 class Goal:
     """一条具体学习目标"""
     id: str
@@ -60,6 +86,8 @@ class Goal:
     evidence: str = ""               # 可观察证据（若有）
     src_table: int = 0               # 来源表序号（docx_reader 的 Table.index）
     src_row: int = 0                 # 来源表内行号（1 起，表头行不算）
+    src_col: int = 0                 # 来源表内列号（1 起，用于回写单元格）
+    src_kind: str = "table"          # table=表格单元��� / para=正文段落
 
 
 @dataclass
@@ -72,8 +100,12 @@ class Activity:
     feedback: str = ""               # 活动反馈环节描述（空 = 无反馈）
     tool_ids: list[str] = field(default_factory=list)   # 用了哪些工具
     scaffold: str = ""               # 支架与技术支持声明
+    steps: list[str] = field(default_factory=list)       # 学员要做的步骤（任务卡用）
+    deliverable: str = ""            # 学员要提交的产出物（任务卡用）
     src_table: int = 0
     src_row: int = 0
+    src_col: int = 0
+    src_kind: str = "table"
 
 
 @dataclass
@@ -88,8 +120,11 @@ class Assessment:
     tool_ids: list[str] = field(default_factory=list)
     is_formative: bool = True
     is_summative: bool = False
+    dimensions: list[RubricDimension] = field(default_factory=list)  # 评价维度/量规
     src_table: int = 0
     src_row: int = 0
+    src_col: int = 0
+    src_kind: str = "table"
 
 
 @dataclass
@@ -104,6 +139,8 @@ class Tool:
     role_note: str = ""              # 角色说明（如"只作辅助证据，不替代师评"）
     src_table: int = 0
     src_row: int = 0
+    src_col: int = 0
+    src_kind: str = "table"
 
 
 @dataclass
@@ -115,6 +152,7 @@ class DesignSpec:
     assessments: list[Assessment] = field(default_factory=list)
     tools: list[Tool] = field(default_factory=list)
     notes: str = ""
+    provenance: dict[str, Any] = field(default_factory=dict)   # 来源文档、抽取路径、时间
 
     # ---- 索引辅助 ----
     def goal(self, gid: str) -> Goal | None:
@@ -134,9 +172,10 @@ class DesignSpec:
             "title": self.title,
             "goals": [asdict(g) for g in self.goals],
             "activities": [asdict(a) for a in self.activities],
-            "assessments": [asdict(a) for a in self.assessments],
+            "assessments": [_assessment_to_dict(a) for a in self.assessments],
             "tools": [asdict(t) for t in self.tools],
             "notes": self.notes,
+            "provenance": dict(self.provenance),
         }
 
     @staticmethod
@@ -145,9 +184,10 @@ class DesignSpec:
             title=d.get("title", ""),
             goals=[Goal(**g) for g in d.get("goals", [])],
             activities=[Activity(**a) for a in d.get("activities", [])],
-            assessments=[Assessment(**a) for a in d.get("assessments", [])],
+            assessments=[_assessment_from_dict(a) for a in d.get("assessments", [])],
             tools=[Tool(**t) for t in d.get("tools", [])],
             notes=d.get("notes", ""),
+            provenance=dict(d.get("provenance", {}) or {}),
         )
 
     def to_json(self, indent: int = 2) -> str:
@@ -156,3 +196,17 @@ class DesignSpec:
     @staticmethod
     def from_json(s: str) -> "DesignSpec":
         return DesignSpec.from_dict(json.loads(s))
+
+
+def _assessment_to_dict(a: Assessment) -> dict[str, Any]:
+    d = asdict(a)
+    d["dimensions"] = [x.to_dict() for x in a.dimensions]
+    return d
+
+
+def _assessment_from_dict(d: dict[str, Any]) -> Assessment:
+    dims = [RubricDimension.from_dict(x) for x in (d.get("dimensions") or [])]
+    d = {k: v for k, v in d.items() if k != "dimensions"}
+    a = Assessment(**d)
+    a.dimensions = dims
+    return a

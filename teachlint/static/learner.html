@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学习任务卡 · teachlint</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+body{background:#f6f7f9}
+.wrap{max-width:860px;margin:0 auto;padding:26px 20px 70px}
+.big{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:24px 26px;margin-bottom:16px}
+.big h1{margin:0 0 4px;font-size:22px}
+.kv{margin:14px 0}
+.kv .lbl{font-size:12.5px;color:#4a5158;margin-bottom:3px}
+.kv ul{margin:4px 0;padding-left:20px}
+.chip{display:inline-block;border:1px solid #e3e6ea;border-radius:14px;padding:1px 10px;margin:3px 5px 3px 0;font-size:13px;background:#fff}
+.chip.blocked{border-style:dashed;color:#4a5158;background:#fafbfc}
+.warn{background:#fdf6ee;border:1px solid #e8d3b8;border-radius:7px;padding:9px 12px;font-size:13px;color:#7a4a12;margin:10px 0}
+textarea{width:100%;padding:10px;border:1px solid #e3e6ea;border-radius:8px;font:inherit;font-size:14px;line-height:1.7}
+input[type=text]{width:100%;padding:8px 10px;border:1px solid #e3e6ea;border-radius:6px;font:inherit;font-size:14px}
+.dim-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px dashed #e3e6ea;font-size:13.5px}
+.st{width:70px;font-size:12.5px}
+.st.covered{color:#1d6b45}.st.missing{color:#b23c17}.st.manual{color:#4a5158}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="big" id="card">载入中…</div>
+  <div class="big">
+    <h2 style="margin:0 0 4px;font-size:18px">提交我的产出</h2>
+    <div class="hint" style="margin-bottom:10px">系统按任务卡里的自评标准做确定性初评（规则判定，不调用模型），初评仅供你自查，最终由教师复核。</div>
+    <div class="kv"><div class="lbl">姓名 / 学号</div><input type="text" id="name" placeholder="选填"></div>
+    <div class="kv"><div class="lbl">产出内容</div><textarea id="text" rows="9" placeholder="把你完成的任务写在这里……"></textarea></div>
+    <button class="btn primary" id="submit">提交并查看初评</button>
+    <div id="result" style="margin-top:16px"></div>
+  </div>
+</div>
+<script>
+const DOC_ID = "__DOC_ID__";
+const ACT_ID = "__ACTIVITY_ID__";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+fetch('/api/documents/' + DOC_ID).then(r => r.json()).then(d => {
+  const c = (d.task_cards || []).find(x => x.activity_id === ACT_ID);
+  if (!c) { $('#card').textContent = '找不到这张任务卡'; return; }
+  const goals = c.goals.length
+    ? '<ul>' + c.goals.map(g => '<li><b>' + esc(g.id) + '</b> ' + esc(g.text || '') + (g.category ? '（' + esc(g.category) + '）' : '') + '</li>').join('') + '</ul>'
+    : '<div class="warn">该活动没有关联学习目标</div>';
+  const tools = c.tools.length
+    ? c.tools.map(t => '<span class="chip">' + esc(t.name || t.id) + '</span>').join('')
+    : '<span class="hint">（无）</span>';
+  const blocked = c.blocked_tools.length
+    ? c.blocked_tools.map(t => '<span class="chip blocked">' + esc(t.name || t.id) + ' · ' + esc(t.reason) + '</span>').join('')
+    : '';
+  const rubric = c.rubric.length
+    ? c.rubric.map(x => '<div class="dim-row"><b style="width:34%">' + esc(x.name) + '</b><span class="hint">' +
+        ((x.keywords || []).map(esc).join('、') || '需人工判定') + '</span></div>').join('')
+    : '<div class="warn">这张卡没有自评标准</div>';
+
+  $('#card').innerHTML =
+    '<h1>' + esc(c.title) + '</h1>' +
+    '<div class="hint">' + esc(c.module || '未标注模块') + '　任务卡 ' + esc(c.activity_id) + '</div>' +
+    c.warnings.map(w => '<div class="warn">⚠ ' + esc(w) + '</div>').join('') +
+    '<div class="kv"><div class="lbl">学完这一节，你要能</div>' + goals + '</div>' +
+    '<div class="kv"><div class="lbl">你要做的事</div><ul>' + c.steps.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul></div>' +
+    '<div class="kv"><div class="lbl">用的工具</div>' + tools +
+      (blocked ? '<div class="lbl" style="margin-top:8px">被质检拦下的工具</div>' + blocked : '') + '</div>' +
+    '<div class="kv"><div class="lbl">支持与支架</div>' + esc(c.scaffold || '（未声明）') + '</div>' +
+    '<div class="kv"><div class="lbl">要交什么</div>' + esc(c.deliverable || '（未声明）') + '</div>' +
+    '<div class="kv"><div class="lbl">自评标准</div>' + rubric + '</div>';
+});
+
+$('#submit').addEventListener('click', async () => {
+  const text = $('#text').value.trim();
+  if (!text) { alert('先写点产出内容'); return; }
+  const r = await fetch('/api/documents/' + DOC_ID + '/activities/' + ACT_ID + '/submit', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, student: $('#name').value.trim() })
+  });
+  const d = await r.json();
+  if (!r.ok) { alert(d.detail || '提交失败'); return; }
+  const res = d.result;
+  $('#result').innerHTML =
+    '<div style="font-size:34px;font-weight:700">' + (res.score == null ? '—' : res.score) + '</div>' +
+    '<div class="hint">' + esc(res.summary) + '</div>' +
+    '<div style="margin-top:10px">' + res.dimensions.map(x =>
+      '<div class="dim-row"><span class="st ' + x.state + '">' +
+      (x.state === 'covered' ? '已覆盖' : x.state === 'missing' ? '未覆盖' : '待人工') + '</span>' +
+      '<span>' + esc(x.name) + '</span><span class="hint">' +
+      (x.matched && x.matched.length ? '命中 ' + x.matched.map(esc).join('、') : '') + '</span></div>').join('') + '</div>';
+});
+</script>
+</body>
+</html>

@@ -13,55 +13,17 @@ import html
 import json
 from typing import Any
 
+from .anchors import item_index as _item_index
+from .anchors import locations as _locations
 from .model import DesignSpec
 from .report import AuditReport
 
 SEV_LABEL = {"high": "严重", "medium": "中等", "low": "提示"}
 
 
-def _item_index(spec: DesignSpec) -> dict[str, dict[str, Any]]:
-    """条目 ID -> 条目（含来源表行）。"""
-    idx: dict[str, dict[str, Any]] = {}
-    for g in spec.goals:
-        idx[g.id] = {"kind": "goal", "id": g.id, "name": g.text, "table": g.src_table,
-                     "row": g.src_row, "module": g.module}
-    for a in spec.activities:
-        idx[a.id] = {"kind": "activity", "id": a.id, "name": a.name, "table": a.src_table,
-                     "row": a.src_row, "module": a.module}
-    for e in spec.assessments:
-        idx[e.id] = {"kind": "assessment", "id": e.id, "name": e.method, "table": e.src_table,
-                     "row": e.src_row, "module": e.module}
-    for t in spec.tools:
-        idx[t.id] = {"kind": "tool", "id": t.id, "name": t.name, "table": t.src_table,
-                     "row": t.src_row, "module": t.module}
-    return idx
-
-
-def _locations(spec: DesignSpec, rule_id: str, targets: list[str]) -> list[dict[str, Any]]:
-    """算出这条问题应该让人去看文档的哪些位置。"""
-    idx = _item_index(spec)
-    locs: list[dict[str, Any]] = []
-    seen: set[tuple[int, int]] = set()
-    for tid in targets:
-        it = idx.get(tid)
-        if not it or not it["table"]:
-            continue
-        key = (it["table"], it["row"])
-        if key in seen:
-            continue
-        seen.add(key)
-        locs.append({"table": it["table"], "row": it["row"], "item": tid,
-                     "name": it["name"], "note": it["kind"]})
-    # R5 是跨表问题：工具没进评价设计，光看工具那行看不出毛病，
-    # 必须同时把评价表摆出来，让人看到那一列是空的。
-    if rule_id == "R5":
-        eval_tables = sorted({e.src_table for e in spec.assessments if e.src_table})
-        for t in eval_tables:
-            if (t, 0) in seen:
-                continue
-            seen.add((t, 0))
-            locs.append({"table": t, "row": 0, "item": "", "name": "", "note": "eval_table"})
-    return locs
+def _unused_legacy() -> None:
+    """旧的定位实现已移到 anchors.py（要多列号，网页报告与工作台共用一份）。"""
+    return None
 
 
 def build_payload(spec: DesignSpec, report: AuditReport,

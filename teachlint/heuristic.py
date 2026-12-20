@@ -41,6 +41,14 @@ TABLE_SIGNATURES: list[Signature] = [
 _CN_NUM = {"一": "一", "二": "二", "三": "三"}
 # 过于泛化的词，不能单独作为工具匹配的核心词
 _GENERIC = {"AI", "PPT", "软件", "平台", "系统", "工具", "课件", "助手", "视频", "网页"}
+# 出现这些词，说明这段文字在谈"怎么评"，而不只是"有什么资源"
+_ASSESS_WORDS = ("评价", "量规", "评分", "打分", "关卡", "反馈", "取证", "核验",
+                 "互评", "师评", "终评", "证据", "达标", "不放行")
+
+
+def _mentions_assessment(text: str) -> bool:
+    """这段文字是不是在谈评价。"""
+    return any(w in (text or "") for w in _ASSESS_WORDS)
 
 
 def _module_set(text: str) -> set[str]:
@@ -147,7 +155,7 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
         list(doc.paragraphs)
         + [c for t in doc.tables for r in t.rows for c in r]
     )
-    tool_rows: list[tuple[str, str, str, int, int]] = []   # (模块, 工具名, 指导设计原文, 表序, 行号)
+    tool_rows: list[tuple[str, str, str, int, int, int]] = []   # (模块, 工具名, 指导设计原文, 表序, 行号, 列号)
 
     for t in doc.tables:
         kind = classify(t)
@@ -171,6 +179,8 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
                     module=_module_of(cat_raw or txt),
                     evidence=_cell(t, r, ev_col),
                     src_table=t.index, src_row=ri,
+                    src_col=(txt_col + 1) if txt_col >= 0 else 0,
+                    src_kind="table",
                 ))
 
         # ------------------------------------------------ 目标—评价映射表
@@ -209,6 +219,8 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
                     goal_ids=[], feedback=fb,
                     tool_ids=[], scaffold=_cell(t, r, how_col)[:120],
                     src_table=t.index, src_row=ri,
+                    src_col=(name_col + 1) if name_col >= 0 else 0,
+                    src_kind="table",
                 ))
 
         # ------------------------------------------------ 评价设计
@@ -230,6 +242,8 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
                     goal_ids=[], evidence=evid,
                     subject="", tool_ids=[],
                     src_table=t.index, src_row=ri,
+                    src_col=(dim_col + 1) if dim_col >= 0 else 0,
+                    src_kind="table",
                 ))
 
         # ------------------------------------------------ 评价主体分工
@@ -244,13 +258,18 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
         elif kind == "tools":
             mod = _module_of(t.caption)
             guide_col = _find_col(t.header, "学习指导设计")
+            list_col = _find_col(t.header, "资源列表")
             for ri, r in enumerate(t.rows, 1):
                 guide = _cell(t, r, guide_col)
                 for nm in _tool_names_from_row(r, t.header):
-                    tool_rows.append((mod, nm, guide, t.index, ri))
+                    col = (guide_col if guide_col >= 0 else list_col)
+                    tool_rows.append((mod, nm, guide, t.index, ri, col + 1 if col >= 0 else 0))
 
     # ================= 工具落地 =================
-    for mod, nm, guide, src_t, src_r in tool_rows:
+    # 工具所在行「学习指导设计」列的原文要单独记下来：
+    # 人在工作台里亲手改的就是这一格，改完能不能过审，规则得认。
+    tool_guide: dict[str, str] = {}
+    for mod, nm, guide, src_t, src_r, src_c in tool_rows:
         ti += 1
         tid = f"T{ti}"
         core = _core_token(nm)
@@ -261,7 +280,14 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
             [a.method + a.evidence for a in spec.assessments]
             + [p for p in doc.paragraphs if any(k in p for k in ("评价", "量规", "关卡", "反馈", "追踪"))]
         )
-        used_assess = bool(core and (core in eval_zone or nm in eval_zone))
+        # 用户在「学习指导设计」列里写明这个工具服务于哪条评价，
+        # 同样算回灌到评价设计 —— 否则工作台里改了字，规则却不认。
+        own_zone = guide or ""
+        used_assess = bool(core and (
+            core in eval_zone or nm in eval_zone
+            or (own_zone and core in own_zone and _mentions_assessment(own_zone))
+        ))
+        tool_guide[tid] = own_zone
         spec.tools.append(Tool(
             id=tid, name=nm, module=mod,
             in_resource_list=True,
@@ -269,6 +295,8 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
             used_in_assessment=used_assess,
             role_note="",
             src_table=src_t, src_row=src_r,
+            src_col=src_c,
+            src_kind="table",
         ))
 
     # ================= 评价主体回填 =================
@@ -284,8 +312,11 @@ def extract_heuristic(doc: Doc) -> DesignSpec:
     for a in spec.assessments:
         a.subject = subject_note
     for t in spec.tools:
-        # 工具角色说明同时带上人工评价分工，才能判定「工具只作辅助证据」的边界是否写明
-        t.role_note = (human_note + " ｜ " + ai_note).strip()
+        # 工具角色说明 = 它自己那行的「学习指导设计」原文 + 人工评价分工。
+        # 前者正是人在工作台里亲手改的那一格，改完必须留住；
+        # 后者用来判定「工具只作辅助证据、不替代师评」的边界是否写明。
+        own = tool_guide.get(t.id, "")
+        t.role_note = " ｜ ".join(x for x in (own, human_note, ai_note) if x)
 
     # ================= 目标—评价映射 =================
     for g in spec.goals:

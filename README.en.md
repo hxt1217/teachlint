@@ -1,186 +1,198 @@
-# teachlint · A Deterministic Gate for Multi-Agent Instructional-Design Pipelines
+# teachlint · An Instructional-Design Quality Workbench
 
-> Generators produce. It decides whether what they produced holds together — and that decision depends on no model at all.
+> **The judgment is deterministic; the right to change it stays with the human.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-**teachlint** is an instructional-design quality auditor for real teaching scenarios. It runs as a **plug-in** behind the ADDIE multi-agent course-generation pipeline of the open-source project [Instructional Agents](https://github.com/DaRL-GenAI/instructional_agents) (MIT, EACL 2026).
+**teachlint** takes an instructional design, finds where it does not hold together,
+points at the **exact table, row and column** in the original document, and lets a
+human fix it by hand. After saving, the system writes the change back into the
+document, re-extracts, re-judges, and records every action as evidence.
+
+It does not generate. It does not rank. It answers one question:
+**where does this design break down, on what authority, and in which cell should it be fixed?**
 
 The full system design is in **[DESIGN.md](DESIGN.md)**.
-
----
-
-## The problem it solves
-
-Generating an instructional design with an LLM is no longer hard. The systems that actually run are almost all **multi-stage, multi-agent relay races**: goal design, resource assessment, syllabus design, assessment planning — each written by a different AI role, each taking the previous role's output as input.
-
-That architecture has an inherent failure mode: **the seams between stages break, and the pipeline never reports an error.**
-
-```
-Instructional goals → Resource assessment → Learner analysis
-                   → Syllabus design → Assessment planning → Final exam design
-```
-
-- The goal role wrote 5 objectives; the assessment role covered only 4 — the fifth is never checked.
-- The resource role listed 5 tools; the teaching role used them, the assessment role used none.
-- The activity role designed 10 activities, 8 of them with no feedback element.
-- The assessment role wrote "see LO9" — but the goal role only went to LO5.
-
-The deliverable still *looks* complete: six documents, tidy sections, a beautiful rubric. **But "looks fine" and "is fine" are two different things.**
-
-teachlint turns these into **executable checks**, producing a finding list localised to individual entries, each linked back to the source text.
-
----
-
-## Core design: judgement by rules, expression by model
-
-| Layer | What it does | Uses |
-|---|---|---|
-| Extraction | Reads the document / Markdown into structured entries (goals / activities / assessments / tools) | LLM path, or a zero-dependency rule-based path |
-| **Judgement** | **Applies 7 consistency rules, emits a score and a finding list** | **Pure code, zero model calls** |
-| Advice | Writes concrete repair actions for each deterministic finding | LLM (optional) |
-
-Because the judgement layer calls no model, **the same design always yields the same report** — a hard requirement in assessment settings.
-
-This "decoupling" architecture is not new: ES-LLMs (AIED 2026) states it as *"decoupling deterministic pedagogical decision-making from natural language generation"*; AI-PAL (Appl. Sci. 2026) uses the same pattern. **Both operate on the student side — no teacher-side implementation existed** (one hit across a full GitHub search, and it was unrelated).
-
-The *content* of the rules comes from classic instructional-design theory (Gagné's five outcome types, constructive alignment, formative assessment, scaffolding) — that is the foundation, not the contribution. The contribution lies in the architectural split, the landing site, and the deployment shape.
-
----
-
-## The seven rules
-
-| Rule | Name | Checks |
-|---|---|---|
-| R1 | Goal–assessment alignment | Every specific objective has assessment coverage; no assessment points at a non-existent objective |
-| R2 | Gagné category coverage | All five learning-result types (verbal / intellectual / cognitive strategy / psychomotor / attitude) have objectives *and* assessments |
-| R3 | Activity–goal alignment | Every objective is carried by at least one learning activity |
-| R4 | Activity–feedback alignment | Every activity has a feedback element |
-| R5 | Tool back-flow into content | Tools reach actual content **and** assessment, not just the resource list |
-| R6 | Assessor-role back-flow | It is stated that tools are supporting evidence only and do not replace teacher or peer judgement |
-| R7 | Activity–scaffold grounding | Activities claiming scaffold support have a carrier for it |
-
-Rule weights and on/off switches live in `rules_config.json`; the community can propose changes (`teachlint init-config` writes a template).
-
----
-
-## Interface: findings jump back to the source
-
-The report is a **single-file HTML** — open it in a browser, install nothing.
-
-Left pane: rule health table and finding list. **Click a finding and the right pane jumps to the matching row in the original document and highlights it**, together with the entries involved, the reasoning, and the repair advice. Cross-table findings (e.g. R5) additionally list the related tables, so you can see that the tool column really is empty.
-
-The same renderer is embedded inside the host application's UI — that is part of running as a plug-in.
 
 ---
 
 ## Quick start
 
 ```bash
-pip install -e .
+pip install -e .               # core needs no extra dependency
+pip install fastapi uvicorn    # only for the browser workbench
 
-# zero-dependency path (no API key needed)
-teachlint check spec.json
-teachlint web design.docx --out report.html
-
-# with model extraction and repair advice
-cp .env.example .env        # fill in your API key
-teachlint extract design.docx -o spec.json
-teachlint audit design.docx --out report.md
-
-teachlint rules              # list the rules
-teachlint init-config       # write a rule-config template
+teachlint serve                # starts the workbench, opens the browser
 ```
 
-Zero-dependency claim: two dependencies only, `requests` and `click`. `.docx` parsing and generation are implemented on `zipfile` + `xml` from the standard library — no `python-docx` required.
+On Windows you can also double-click **`启动teachlint.cmd`**.
 
----
+During a demo you need **no API key and no network**: the decision layer issues
+zero model calls.
 
-## Running as a plug-in on Instructional Agents
+The command line works too:
 
 ```bash
-git clone https://github.com/hxt1217/instructional_agents.git
-cd instructional_agents
-pip install -r requirements.txt
-pip install -e ../teachlint        # this tool
-
-python api_server.py               # backend :8000
-python -m http.server 8080         # frontend :8080
+teachlint audit  design.docx --out report.md   # extract → judge → report
+teachlint check  spec.json                      # judge an existing extraction
+teachlint web    design.docx --out report.html  # single-file web report
+teachlint rules                                 # list the seven rules
 ```
-
-Open http://localhost:8080 and paste your API key at the top of the page (stored in the browser only), then start a generation. **When the task completes, a "Design QA (teachlint)" panel appears below the pipeline**, with the interactive audit report embedded.
-
-Change footprint: **14 files, +663 lines, 0 lines deleted from upstream core code.**
-
-| Location | Change |
-|---|---|
-| `src/teachlint_gate.py` | Reads the 6 ADDIE outputs in `exp/<name>/`, extracts, audits, emits the report |
-| `api_server.py` | Adds `POST /api/course/audit/{task_id}` (JSON) and `GET` on the same path (HTML) |
-| `frontend/app.js` | Adds `loadAudit()`, auto-pulling the QA result once generation completes |
-| `frontend/index.html` | Adds the "Design QA (teachlint)" panel |
-| `tests/fixtures/demo_addie/` | Test fixtures in ADDIE output format (with deliberately planted cross-stage breaks) |
 
 ---
 
-## Measured results
+## Core: three rules of human-in-the-loop
 
-**A real instructional-design document** (a teacher-training course design, 20 tables, hand-revised over several rounds):
+The most common misunderstanding of "human-in-the-loop" is that it means two
+buttons on a screen: accept and reject.
 
-```
-Score 88.9/100   goals 5 / activities 18 / assessments 21 / tools 7
-OK R1 Goal–assessment alignment    coverage 100.0%   issues 0
-OK R2 Gagné category coverage      coverage 100.0%   issues 0
-OK R3 Activity–goal alignment      coverage 100.0%   issues 0
-OK R4 Activity–feedback alignment  coverage 100.0%   issues 0
-!! R5 Tool back-flow               coverage  28.6%   issues 5
-     [medium] Tool "T2" not carried into the assessment design
-     [medium] Tool "T3" not carried into the assessment design
-     [medium] Tool "T5" not carried into the assessment design
-     [medium] Tool "T6" not carried into the assessment design
-     [medium] Tool "T7" not carried into the assessment design
-OK R6 Assessor-role back-flow      coverage 100.0%   issues 0
-OK R7 Activity–scaffold grounding  coverage 100.0%   issues 0
-```
-
-Human review of this document raised none of these five points — the tools do appear in the teaching content, so an eye reads them as "used", but nobody re-checks whether each one reached the assessment design. **Omissions are harder to spot than errors.**
-
-**ADDIE pipeline output**: score 39.0/100, 28 cross-stage breaks found (objectives with no assessment coverage, an assessment referencing a non-existent LO9, 5 tools that never reach the assessment, 8 activities without feedback, 6 assessments without a stated assessor). **None of these makes the pipeline error out.**
-
-**Three-state comparison** (programmatic degradation, fully reproducible): hand-revised original 88.9 → bare-AI shape 61.0 → 100.0 after applying the audit's repair advice.
-
----
-
-## Relation to related work
-
-| Work | What it does | Relation to teachlint |
+| Source | Finding | Design consequence |
 |---|---|---|
-| [Instructional Agents](https://github.com/DaRL-GenAI/instructional_agents) (EACL'26, MIT) | ADDIE multi-agent course-material generation | **Host** — teachlint plugs in behind it as a QA gate |
-| [ES-LLMs](https://github.com/nizamkadirteach/aied2026-es-llms) (AIED'26, MIT) | Deterministic orchestrator + BKT + LLM renderer | **Architectural sibling** (decision by rules, expression by model); its evaluation protocol is borrowed here |
-| [AI-PAL](https://www.mdpi.com/2076-3417/16/23/11954) (Appl. Sci. 2026) | Mastery-driven adaptive learning | Same pattern, but **on the student side** |
-| [OpenMAIC](https://github.com/THU-MAIC/OpenMAIC) (MIT) | Multi-agent interactive classroom | **Complementary** — classroom on the student side; teachlint guards design quality on the teacher side |
-| [DeepTutor](https://github.com/HKUDS/DeepTutor) (Apache-2.0) | Personalised learning assistant (3-tier memory) | **Complementary** — learning on the student side; teachlint guards consistency on the design side |
+| edtech.dev AIED knowledge base | Formal accept/reject is not human judgment | A two-button UI is not enough |
+| Liu et al. (2026), 303 teachers | 49.2% marked nothing; d′ = 0.287 | They were *unwilling to mark*, not unable to see — marking cost must drop |
+| Perez et al. (2026), 1,226 reports | Review cycle 5 months → 2 months; 30–60 min → 15 min per report | AI should verify and judge, not draft |
 
-**Positioning in one line**:
+So the system holds to three hard rules:
 
-> teachlint is a deterministic quality gate on a multi-agent instructional-design pipeline.
-> Generators produce; it decides whether what they produced is internally coherent —
-> and its judgement depends on no model at all.
+1. **No one-click accept.** AI reference text only ever lands in the editor,
+   **never in the document**. The human can use all of it, half of it, or none of it.
+2. **Anchors must be genuinely editable.** You change a cell in the original
+   document, not a field in a database.
+3. **Rejecting requires a written reason.** An empty reason is refused —
+   without one you cannot tell "did not notice" from "chose not to mark".
 
 ---
 
-## Roadmap
+## Four modules
 
-- [x] v0.1 Deterministic rule engine (7 rules), dual docx extraction paths, interactive HTML report
-- [x] v0.2 Markdown extraction path (for ADDIE outputs), fused into the EACL'26 upstream project as a QA gate
-- [ ] v0.3 Tool-name normalisation, extraction-accuracy evaluation set
-- [ ] v0.4 Rule-set proposal flow and community governance
-- [ ] v0.5 Auto-repair loop: finding → suggestion → regenerate → re-audit
-- [ ] v0.6 Human–AI comparison experiment and public evaluation set
+| Module | What it does | Key output |
+|---|---|---|
+| ① Design audit | Extract → seven deterministic rules → annotations that jump back to the source | Finding list + anchor + authority |
+| ② Implementation | Audited design → learner task cards | Steps, deliverables, rubric; **tools blocked by R5** |
+| ③ Learning feedback | Learner submits → deterministic rubric-coverage pre-scoring → teacher review | Per-dimension coverage and what is missing |
+| ④ Learning trajectory | Edits and rejections aggregated into a trajectory | Score curve, rejection-reason analysis, pre/post gain |
 
-## Citation
+What binds all four is **edit-and-learn as one**: the same action is both a
+quality improvement and learning evidence.
 
-If this tool is useful for your research or teaching, please cite it. See `CITATION.cff`.
+---
+
+## Decision layer: seven rules, zero model calls
+
+| Rule | Name | Checks |
+|---|---|---|
+| R1 | Goal–assessment alignment | Every concrete goal is covered by some assessment; no assessment points at a non-existent goal |
+| R2 | Coverage of Gagné's five learning-result types | Verbal information / intellectual skills / cognitive strategies / psychomotor skills / attitudes |
+| R3 | Activity–goal alignment | Every goal is carried by at least one activity |
+| R4 | Activity–feedback alignment | Every activity has a feedback loop |
+| R5 | Tool backflow into content | Tools reach content **and** assessment, not just a resource list |
+| R6 | Assessor-role backflow | States who assesses and that tools are only auxiliary evidence |
+| R7 | Activity–scaffold landing | Declared scaffolds have a landing mechanism |
+
+The decision layer calls no model, so **the same design always yields the same
+report** — a hard requirement in instructional assessment, and the precondition
+for reproducibility and regression testing.
+
+This decoupling is not new: ES-LLMs (AIED 2026) and AI-PAL (Appl. Sci. 2026)
+both propose *"decoupling deterministic pedagogical decision-making from natural
+language generation"*. Both target the learner side; the instructional-design
+side had far fewer implementations.
+
+---
+
+## Standard framework: cited · extensible · openly incomplete
+
+The standard is not "our own opinion", so it stands on three mechanisms:
+
+- **Cited** — six dimensions, eight criteria, each with an authoritative source
+  (Biggs' constructive alignment, Gagné's learning-result types, Black & Wiliam's
+  formative assessment, Wood-Bruner-Ross' scaffolding, Messick's validity,
+  UNESCO's AI competency framework for teachers, …)
+- **Extensible** — anyone can propose a new criterion into a pending-review list
+- **Openly incomplete** — what v1 does *not* cover is printed openly
+  (pre-test diagnostics, data and privacy boundaries, teacher development feedback,
+  cross-disciplinary realism, motivation design, course-level alignment)
+
+Rules that get rejected repeatedly show up in a **rule-health** view — this is
+how the blind-spot table grows out of real use rather than being written once.
+
+---
+
+## Real numbers
+
+Sample: *Instructional Design for the Mooc Teaching-Design Capacity Training
+Course (optimised edition, assessment-design revision)* — 104 paragraphs, 20 tables.
+
+| State | Score | Findings |
+|---|---|---|
+| Original refined draft | 88.9 | 5 |
+| After one hand-edited cell, re-judged | 93.3 | 3 |
+| After hand-editing the rest | 100 | 0 |
+
+Three-state comparison (the degradation script reproduces six classic
+"raw LLM output" defects):
+
+| State | Score | Severe | Medium |
+|---|---|---|---|
+| Original design | 100 | 0 | 0 |
+| Programmatically degraded | 61 | 2 | 38 |
+| Repaired via rule templates | 100 | 0 | 0 |
+
+---
+
+## Technical notes
+
+| Property | Approach |
+|---|---|
+| Zero-dependency decision layer | Standard library only; docx parsing, writing and cell patching all self-implemented |
+| Zero model calls | Demo works offline; burns no quota; results reproducible |
+| Real anchors | Findings resolve to table/row/column, and edits patch actual docx cells |
+| Handwriting layer | Pointer Events, self-built, ~390 lines, zero dependencies |
+| Architecture | Single agent with three role prompts (instructional-design expert / assessment expert / mentor), not multi-agent debate (10× the call volume) |
+| Storage | SQLite under `~/.teachlint/` |
+
+---
+
+## Layout
+
+```
+teachlint/
+  model.py       DesignSpec intermediate representation (with source cells)
+  heuristic.py   Rule-based extraction
+  docx_reader.py / docx_writer.py / patch.py   docx read, write, cell patch
+  rules.py       The seven deterministic rules
+  standards.py   D1–D6 dimensions / C1–C8 criteria / blind-spot list
+  repair.py      Per-rule repair templates (each rule carries "how to fix it")
+  advice.py      Reference-text generation (batch + cache + template fallback)
+  anchors.py     Anchors: finding → source cell
+  trajectory.py  Learning-trajectory aggregation
+  tasks.py       Task-card generation
+  learner.py     Deterministic rubric-coverage pre-scoring
+  store.py       SQLite storage
+  app.py         FastAPI routes
+  cli.py         Command line (including serve)
+  static/        index.html / app.js / style.css / ink.js
+```
+
+---
+
+## Related work
+
+This system does **editing** — a human changes the design and learns from it.
+*"Who Knows Instructional Design Better? A Comparative Study of LLM and
+Multi-Agent Text Evaluation Modes"* (Modern Educational Technology, 2026,
+DOI 10.3969/j.issn.1009-8097.2026.05.010, East China Normal University and
+Southwest University) does **evaluation** — comparing three evaluation modes
+against the SLPAI / SLPRI rubric. They are different stages of the same chain.
+
+On the generation side, see [Instructional Agents](https://github.com/DaRL-GenAI/instructional_agents)
+(MIT, EACL 2026). This repository forks it and wires the audit gate in as a
+problem-tracing and integration case; but teachlint is a **standalone system**
+and the main demo does not run that project's generation flow.
+
+---
 
 ## License
 
-MIT. Upstream Instructional Agents is MIT as well; this project ships as a plug-in and modifies no upstream core code.
+MIT — see [LICENSE](LICENSE).

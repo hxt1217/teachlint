@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>teachlint · 教学设计质量工作台</title>
+<link rel="stylesheet" href="/static/style.css?v=20261220">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">teachlint</span>
+    <span class="sub">教学设计质量工作台</span>
+  </div>
+  <nav class="tabs">
+    <button class="tab active" data-tab="audit">设计质检</button>
+    <button class="tab" data-tab="trajectory">学习轨迹</button>
+    <button class="tab" data-tab="tasks">实施落地</button>
+    <button class="tab" data-tab="learner">学习反馈</button>
+    <button class="tab" data-tab="experiment">对照实验</button>
+    <button class="tab" data-tab="rules">规则与标准</button>
+  </nav>
+  <div class="topright">
+    <span class="revtag" id="rev-tag"></span>
+    <a class="btn ghost" id="btn-export" href="#" target="_blank">导出改后文档</a>
+  </div>
+</header>
+
+<main>
+  <section class="docbar">
+    <button class="btn primary" id="btn-upload">上传教学设计方案</button>
+    <input type="file" id="file-input" accept=".docx,.md,.txt" hidden>
+    <select id="doc-select" class="doc-select"><option value="">（文档库）</option></select>
+    <span class="hint">抽取与判定走本地规则路径 · 演示阶段零模型调用</span>
+  </section>
+
+  <!-- ============ 设计质检（工作台） ============ -->
+  <section class="panel active" id="panel-audit">
+    <div class="empty" id="audit-empty">
+      <p>还没有载入方案。点左上角「上传教学设计方案」开始。</p>
+      <p class="hint">上传后你会看到：问题清单 → 原文表格（可直接改）→ 批注与建议。三栏联动。</p>
+    </div>
+
+    <div class="workbench" id="workbench" hidden>
+      <!-- 左：得分 + 问题清单 -->
+      <aside class="wb-left">
+        <div class="scorebox">
+          <div class="scoreline">
+            <span class="score" id="score">--</span><span class="scoreunit">/ 100</span>
+          </div>
+          <div class="scoremeta" id="score-meta"></div>
+          <div class="rulebar" id="rulebar"></div>
+        </div>
+
+        <div class="colhead">
+          <h3>问题清单</h3>
+          <div class="filters">
+            <select id="filter-sev">
+              <option value="">全部严重度</option>
+              <option value="high">严重</option>
+              <option value="medium">中等</option>
+              <option value="low">提示</option>
+            </select>
+            <select id="filter-status">
+              <option value="">全部状态</option>
+              <option value="未处理">未处理</option>
+              <option value="仍待改">仍待改</option>
+              <option value="已解决">已解决</option>
+              <option value="已驳回">已驳回</option>
+            </select>
+          </div>
+        </div>
+        <div id="findings" class="findings"></div>
+      </aside>
+
+      <!-- 中：原文，可直接改 -->
+      <section class="wb-mid">
+        <div class="colhead">
+          <h3>原文</h3>
+          <div class="inkbar">
+            <span class="hint">圈画：</span>
+            <button class="tool" data-ink="pen" title="画笔">画笔</button>
+            <button class="tool" data-ink="highlighter" title="荧光笔">荧光笔</button>
+            <button class="tool" data-ink="eraser" title="橡皮">橡皮</button>
+            <button class="tool" data-ink="clear" title="清空圈画">清空</button>
+            <span class="hint" id="ink-hint">先选一条问题，圈画会绑到它</span>
+          </div>
+        </div>
+        <div class="tabbar" id="table-tabs"></div>
+        <div id="tables" class="tables"></div>
+      </section>
+
+      <!-- 右：批注 -->
+      <aside class="wb-right">
+        <div id="annotation" class="annotation">
+          <div class="anno-empty">
+            <p>选中一个单元格，或点左侧任一问题。</p>
+            <p class="hint">这里会显示：判定依据、标准出处、AI 参考文案、改完怎么复审。</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 学习轨迹 ============ -->
+  <section class="panel" id="panel-trajectory">
+    <div class="empty" id="traj-empty"><p>先载入一份方案，并在质检里动手改几处。</p></div>
+    <div id="traj-body" hidden>
+      <div class="traj-grid" id="traj-grid"></div>
+    </div>
+  </section>
+
+  <!-- ============ 任务卡 ============ -->
+  <section class="panel" id="panel-tasks">
+    <div class="empty" id="tasks-empty"><p>先载入一份方案。</p></div>
+    <div class="tasks-layout" id="tasks-layout" hidden>
+      <div class="col col-left">
+        <div class="colhead"><h3>教学活动</h3></div>
+        <div id="task-list" class="task-list"></div>
+      </div>
+      <div class="col col-wide">
+        <div id="task-card" class="task-card"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 学员端 ============ -->
+  <section class="panel" id="panel-learner">
+    <div class="empty" id="learner-empty"><p>先载入一份方案。</p></div>
+    <div id="learner-body" hidden>
+      <div class="learner-grid">
+        <div class="card-pane">
+          <h3>学员提交</h3>
+          <p class="hint">选一个任务卡 → 填写产出 → 提交，系统按量规做确定性初评。</p>
+          <select id="learner-task"></select>
+          <label class="field"><span>姓名/学号</span><input id="student-name" placeholder="选填"></label>
+          <label class="field"><span>产出内容</span><textarea id="submission-text" rows="10" placeholder="把你完成的任务写在这里……"></textarea></label>
+          <button class="btn primary" id="btn-submit">提交并初评</button>
+          <div id="learner-result" class="result-box"></div>
+        </div>
+        <div class="card-pane">
+          <h3>提交记录与教师复核</h3>
+          <div id="submissions" class="submissions"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 对照实验 ============ -->
+  <section class="panel" id="panel-experiment">
+    <div class="empty" id="exp-empty"><p>先载入一份方案。</p></div>
+    <div id="exp-body" hidden>
+      <button class="btn primary" id="btn-compare">跑一次三状态对照</button>
+      <div id="exp-result"></div>
+    </div>
+  </section>
+
+  <!-- ============ 规则与标准 ============ -->
+  <section class="panel" id="panel-rules">
+    <div id="rules-body"></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="/static/ink.js?v=20261220"></script>
+<script src="/static/app.js?v=20261220"></script>
+</body>
+</html>

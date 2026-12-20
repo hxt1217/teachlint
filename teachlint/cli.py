@@ -1,6 +1,7 @@
 """teachlint — 教学设计一致性审计器
 
 命令行：
+    teachlint serve                    启动浏览器工作台（教学设计质量工作台）
     teachlint audit   <文档>            抽取 → 审计 → 报告
     teachlint extract <文档>            只抽取，存为 spec.json
     teachlint check   <spec.json>       对已有 spec 审计（无需 API）
@@ -11,6 +12,8 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
+import webbrowser
 
 import click
 
@@ -21,7 +24,7 @@ from .model import DesignSpec
 from .report import to_markdown, to_json, to_text
 from .rules import DEFAULT_RULES, audit, load_config
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 
 def _build_llm(provider: str, model: str | None, base_url: str | None,
@@ -123,6 +126,30 @@ def check_cmd(spec_path, out_path, config):
         click.echo(f"报告已写出 → {out_path}")
     else:
         click.echo(to_text(rep))
+
+
+@cli.command()
+@click.option("--host", default="127.0.0.1", help="监听地址")
+@click.option("--port", default=8100, help="端口")
+@click.option("--open/--no-open", "open_browser", default=True, help="启动后自动打开浏览器")
+def serve(host, port, open_browser):
+    """启动教学设计质量工作台（浏览器界面）。"""
+    try:
+        import uvicorn
+    except ImportError:
+        raise click.ClickException(
+            "启动界面需要两个可选依赖：pip install fastapi uvicorn\n"
+            "（不装也能用命令行：teachlint audit / check / web）")
+
+    url = f"http://{host}:{port}/"
+    click.echo("teachlint 教学设计质量工作台")
+    click.echo(f"  → {url}")
+    click.echo("  · 上传 .docx 后三栏联动：问题清单 → 原文（可直接改）→ 批注与建议")
+    click.echo("  · 判定层零模型调用；AI 参考文案只给方向，写什么由人决定")
+    click.echo("  · Ctrl+C 停止\n")
+    if open_browser:
+        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
+    uvicorn.run("teachlint.app:app", host=host, port=port, log_level="warning")
 
 
 @cli.command()
