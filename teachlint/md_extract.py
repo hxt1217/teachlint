@@ -149,6 +149,20 @@ DOC_NAMES = {
 }
 
 
+def _strip_think(text: str) -> str:
+    """去掉推理模型留在正文里的思考块。
+
+    MiniMax / DeepSeek reasoning 模型会把 <think>…</think> 直接写进正文，
+    这些内容不是教学设计的一部分，留着会污染条目抽取。
+    """
+    if not text:
+        return text
+    out = re.sub(r"<think>.*?</think>", "", text, flags=re.S | re.I)
+    # 有些模型不闭合标签，只把开头到文末去掉
+    out = re.sub(r"<think>.*$", "", out, flags=re.S | re.I)
+    return out
+
+
 def extract_from_markdown(docs: dict[str, str]) -> tuple[DesignSpec, list[str], list[dict]]:
     """从 ADDIE 六份 Markdown 抽取 DesignSpec。
 
@@ -166,6 +180,7 @@ def extract_from_markdown(docs: dict[str, str]) -> tuple[DesignSpec, list[str], 
     for doc_id, md in (docs or {}).items():
         if not md:
             continue
+        md = _strip_think(md)
         role = DOC_ROLES.get(doc_id, "")
         for head, lines in _sections(md):
             body = "\n".join(lines)
